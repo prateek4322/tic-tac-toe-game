@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe Pro</title>
+
+<style>
+:root{
+  --bg:#020617;
+  --panel:#0f172a;
+  --cell:#1e293b;
+  --accent:#22c55e;
+  --x:#38bdf8;
+  --o:#f472b6;
+}
+
+*{box-sizing:border-box;}
+
+body{
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:radial-gradient(circle at top,var(--panel),var(--bg));
+  font-family:system-ui, sans-serif;
+  color:white;
+}
+
+.game{
+  width:100%;
+  max-width:360px;
+  padding:20px;
+  background:#020617cc;
+  border-radius:20px;
+}
+
+h1{text-align:center;margin:0 0 10px;}
+
+.scoreboard{
+  display:flex;
+  justify-content:space-between;
+  font-size:14px;
+}
+
+select,button{
+  width:100%;
+  padding:10px;
+  margin-top:10px;
+  border:none;
+  border-radius:10px;
+  font-size:16px;
+}
+
+select{background:#020617;color:white;}
+button{background:var(--accent);font-weight:600;}
+
+.status{
+  text-align:center;
+  margin:10px 0;
+}
+
+.board{
+  position:relative;
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+}
+
+.cell{
+  aspect-ratio:1;
+  background:var(--cell);
+  border-radius:14px;
+  font-size:48px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  cursor:pointer;
+  transition:.2s;
+}
+
+.cell:hover{transform:scale(1.05);}
+.cell.x{color:var(--x);}
+.cell.o{color:var(--o);}
+
+.cell.win.x{box-shadow:0 0 20px var(--x);}
+.cell.win.o{box-shadow:0 0 20px var(--o);}
+
+.line{
+  position:absolute;
+  height:6px;
+  width:140%;
+  border-radius:6px;
+  transform-origin:center;
+  animation:draw .45s ease forwards, glow 1.2s ease-in-out infinite;
+}
+
+@keyframes draw{
+  from{transform:translate(-50%,-50%) rotate(var(--rot)) scaleX(0);}
+  to{transform:translate(-50%,-50%) rotate(var(--rot)) scaleX(1);}
+}
+
+@keyframes glow{
+  0%,100%{box-shadow:0 0 8px currentColor;}
+  50%{box-shadow:0 0 20px currentColor;}
+}
+</style>
+</head>
+
+<body>
+<div class="game">
+  <h1>Tic Tac Toe</h1>
+
+  <div class="scoreboard">
+    <div>X: <span id="xs">0</span></div>
+    <div>O: <span id="os">0</span></div>
+    <div>D: <span id="ds">0</span></div>
+  </div>
+
+  <select id="difficulty">
+    <option value="easy">Easy</option>
+    <option value="medium">Medium</option>
+    <option value="hard" selected>Hard</option>
+  </select>
+
+  <div class="status" id="status">Your turn</div>
+
+  <div class="board" id="board"></div>
+
+  <button onclick="reset()">Restart</button>
+</div>
+
+<script>
+const boardEl=document.getElementById("board");
+const statusEl=document.getElementById("status");
+const diff=document.getElementById("difficulty");
+
+const moveSound=new Audio("https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3");
+const winSound =new Audio("https://assets.mixkit.co/active_storage/sfx/2019/2019-preview.mp3");
+const drawSound=new Audio("https://assets.mixkit.co/active_storage/sfx/2043/2043-preview.mp3");
+
+const themes=[
+ {x:"#38bdf8",o:"#f472b6",a:"#22c55e"},
+ {x:"#facc15",o:"#22d3ee",a:"#f97316"},
+ {x:"#a78bfa",o:"#fb7185",a:"#34d399"}
+];
+
+const wins=[
+ [0,1,2],[3,4,5],[6,7,8],
+ [0,3,6],[1,4,7],[2,5,8],
+ [0,4,8],[2,4,6]
+];
+
+let board=Array(9).fill("");
+let active=true;
+let lastMove=null;
+let xs=0,os=0,ds=0;
+
+/* create cells */
+for(let i=0;i<9;i++){
+ const c=document.createElement("div");
+ c.className="cell";
+ c.onclick=()=>playerMove(i);
+ boardEl.appendChild(c);
+}
+
+applyTheme();
+
+function playerMove(i){
+ if(!active||board[i])return;
+ place(i,"X");
+ if(checkEnd("X"))return;
+ setTimeout(aiMove,300);
+}
+
+function aiMove(){
+ let i;
+ if(diff.value==="easy") i=randomMove();
+ else if(diff.value==="medium") i=mediumMove();
+ else i=minimax(board,"O").i;
+ place(i,"O");
+ checkEnd("O");
+}
+
+function place(i,p){
+ board[i]=p;
+ lastMove=i;
+ const c=boardEl.children[i];
+ c.textContent=p;
+ c.classList.add(p.toLowerCase());
+ moveSound.currentTime=0;
+ moveSound.play();
+}
+
+function checkEnd(p){
+ for(let k=0;k<wins.length;k++){
+  if(wins[k].every(i=>board[i]===p)){
+   active=false;
+   winSound.currentTime=0;
+   winSound.play();
+   drawLine(k,p);
+   wins[k].forEach(i=>boardEl.children[i].classList.add("win",p.toLowerCase()));
+   p==="X"?xs++:os++;
+   update();
+   statusEl.textContent=p+" wins";
+   return true;
+  }
+ }
+ if(board.every(v=>v)){
+  ds++;update();
+  statusEl.textContent="Draw";
+  drawSound.currentTime=0;
+  drawSound.play();
+  active=false;
+  setTimeout(reset,800);
+  return true;
+ }
+ return false;
+}
+
+function drawLine(i,p){
+ const line=document.createElement("div");
+ line.className="line";
+ line.style.color=p==="X"?"var(--x)":"var(--o)";
+ line.style.background="currentColor";
+
+ const map=[
+  {t:"16%",l:"50%",r:"0deg"},
+  {t:"50%",l:"50%",r:"0deg"},
+  {t:"84%",l:"50%",r:"0deg"},
+  {t:"50%",l:"16%",r:"90deg"},
+  {t:"50%",l:"50%",r:"90deg"},
+  {t:"50%",l:"84%",r:"90deg"},
+  {t:"50%",l:"50%",r:"45deg"},
+  {t:"50%",l:"50%",r:"-45deg"}
+ ];
+ const m=map[i];
+ line.style.top=m.t;
+ line.style.left=m.l;
+ line.style.setProperty("--rot",m.r);
+ boardEl.appendChild(line);
+}
+
+function randomMove(){
+ const e=board.map((v,i)=>v?null:i).filter(v=>v!==null);
+ return e[Math.floor(Math.random()*e.length)];
+}
+
+function mediumMove(){
+ for(let p of ["O","X"])
+  for(let i=0;i<9;i++){
+   if(!board[i]){
+    board[i]=p;
+    if(wins.some(w=>w.every(j=>board[j]===p))){
+     board[i]="";return i;
+    }
+    board[i]="";
+   }
+  }
+ return randomMove();
+}
+
+function minimax(b,p){
+ if(wins.some(w=>w.every(i=>b[i]==="X")))return{s:-10};
+ if(wins.some(w=>w.every(i=>b[i]==="O")))return{s:10};
+ const e=b.map((v,i)=>v?null:i).filter(v=>v!==null);
+ if(!e.length)return{s:0};
+ let best;
+ for(let i of e){
+  b[i]=p;
+  const s=minimax(b,p==="O"?"X":"O").s;
+  b[i]="";
+  if(!best||(p==="O"?s>best.s:s<best.s)) best={i,s};
+ }
+ return best;
+}
+
+function reset(){
+ board.fill("");
+ active=true;
+ applyTheme();
+ statusEl.textContent="Your turn";
+ boardEl.querySelectorAll(".cell").forEach(c=>{
+  c.textContent="";
+  c.className="cell";
+ });
+ boardEl.querySelectorAll(".line").forEach(l=>l.remove());
+}
+
+function applyTheme(){
+ const t=themes[Math.floor(Math.random()*themes.length)];
+ document.documentElement.style.setProperty("--x",t.x);
+ document.documentElement.style.setProperty("--o",t.o);
+ document.documentElement.style.setProperty("--accent",t.a);
+}
+
+function update(){
+ document.getElementById("xs").textContent=xs;
+ document.getElementById("os").textContent=os;
+ document.getElementById("ds").textContent=ds;
+}
+</script>
+</body>
+</html>
